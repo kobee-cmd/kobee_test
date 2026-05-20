@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>Ether Guardian - v2.12.9 Release</title>
+    <style>
+        body { margin: 0; background-color: #050510; color: #fff; font-family: sans-serif; overflow: hidden; display: flex; flex-direction: column; align-items: center; }
+        #menu-screen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000 url('assets/title_bg.jpg') no-repeat center/cover; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; z-index: 1000; padding-bottom: 80px; }
+        .ui-container { margin-top: 250px; display: flex; flex-direction: column; align-items: center; gap: 15px; padding: 20px; }
+        #game-ui { display: none; width: 1000px; flex-direction: column; align-items: center; }
+        #upgrade-bar { width: 100%; background: #16213e; padding: 15px; display: flex; justify-content: space-around; border-bottom: 2px solid #4ecca3; box-sizing: border-box; gap: 10px; }
+        #game-area { position: relative; width: 1000px; height: 650px; margin-top: 10px; border: 2px solid #4ecca3; background: linear-gradient(rgba(0,0,0,0.3), rgba(0,0,0,0.3)), url('assets/game_bg.jpg') no-repeat center/cover; overflow: hidden; }
+        #player-asset { width: 120px; height: 120px; position: absolute; pointer-events: none; z-index: 30; transform: translate(-50%, -50%); display: none; }
+        .player-shadow { position: absolute; width: 100px; height: 25px; background: rgba(0, 0, 0, 0.7); border-radius: 50%; filter: blur(8px); z-index: 25; transform: translate(-50%, 35px); display: none;}
+        .asset-img { position: absolute; pointer-events: none; z-index: 10; transform: translate(-50%, -50%); }
+        .death-effect, .explosion-effect { width: 120px; height: 120px; z-index: 15; }
+        .heal-potion { position: absolute; width: 70px; height: 70px; z-index: 100; transform: translate(-50%, -50%); filter: drop-shadow(0 0 15px #4ecca3); animation: potionPulse 0.6s infinite alternate; cursor: pointer; }
+        @keyframes potionPulse { from { transform: translate(-50%, -50%) scale(0.9); } to { transform: translate(-50%, -50%) scale(1.1); } }
+        .feedback-icon { position: absolute; width: 100px; height: 100px; z-index: 40; animation: fadeOutUp 1s ease-out forwards; }
+        @keyframes fadeOutUp { 0% { opacity: 1; transform: translate(-50%, -50%); } 100% { opacity: 0; transform: translate(-50%, -150%); } }
+        .btn { background: #4ecca3; color: #1a1a2e; border: none; padding: 10px 15px; cursor: pointer; font-weight: bold; border-radius: 5px; font-size: 0.8rem; flex: 1; transition: 0.2s; }
+        .btn:hover { background: #fff; transform: scale(1.03); }
+        .stat-box { background: rgba(0,0,0,0.7); padding: 8px 12px; border-radius: 5px; border: 1px solid #4ecca3; font-size: 0.85rem; }
+        #card-modal { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(5, 10, 30, 0.95); border: 4px solid #4ecca3; padding: 40px; display: none; flex-direction: column; align-items: center; gap: 30px; z-index: 200; border-radius: 20px; width: 980px; box-sizing: border-box; box-shadow: 0 0 50px rgba(0, 0, 0, 0.8); }
+        .card-row { display: flex; flex-direction: row; gap: 15px; justify-content: center; width: 100%; }
+        .card { width: 215px; min-height: 320px; background: #1a1a2e; border: 2px solid #4ecca3; padding: 20px; text-align: center; cursor: pointer; border-radius: 12px; transition: 0.3s; display: flex; flex-direction: column; align-items: center; justify-content: space-around; box-sizing: border-box; }
+        .card:hover { transform: translateY(-10px); background: #252545; border-color: #fff; }
+        .card.multi { border: 3px solid #ffcc00 !important; }
+        .card.richo { border: 3px solid #ff00ff !important; }
+        .card.hidden-hero { border: 3px solid #ff4d4d !important; }
+        .card img { width: 90px; height: 90px; object-fit: contain; margin-bottom: 10px; }
+        #game-over-screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: none; flex-direction: column; justify-content: center; align-items: center; z-index: 2000; }
+        #game-over-screen h2 { color: #ff4d4d; font-size: 4rem; margin: 0; text-shadow: 0 0 20px #ff4d4d; }
+        input { padding: 12px; font-size: 1rem; border-radius: 5px; width: 250px; text-align: center; border: 2px solid #4ecca3; background: #050510; color: white; }
+    </style>
+</head>
+<body>
+    <div id="menu-screen">
+        <div class="ui-container">
+            <input type="text" id="pName" placeholder="영웅 이름 입력" maxlength="10" onfocus="startLobbyMusic()">
+            <button class="btn" onclick="requestStart()" style="width: 250px; height: 60px; font-size:1.5rem; border-radius: 10px;">전투 시작</button>
+        </div>
+    </div>
+    <div id="game-ui">
+        <div id="upgrade-bar">
+            <div class="stat-box">💎 에테르: <span id="e-val">100</span></div>
+            <button class="btn" onclick="doUpgrade('atk')">공격력 강화 (<span id="c-atk">30</span>💎)</button>
+            <button class="btn" onclick="doUpgrade('spd')">공격속도 강화 (<span id="c-spd">50</span>💎)</button>
+            <button class="btn" onclick="doUpgrade('hp')">회복 물약 (<span id="c-hp">5</span>💎)</button>
+        </div>
+        <div id="game-area">
+            <canvas id="canvas"></canvas>
+            <div id="player-shadow" class="player-shadow"></div>
+            <img id="player-asset" src="assets/hero.gif">
+            <div id="effect-container"></div>
+            <div id="enemy-container"></div>
+            <div id="item-container"></div>
+            <div id="card-modal"></div>
+            <div id="game-over-screen">
+                <h2>MISSION FAILED</h2>
+                <p>영웅: <span id="final-name"></span></p>
+                <p>최종 기록: <span id="final-wave"></span> WAVE</p>
+                <button class="btn" onclick="location.reload()" style="width: 250px; height: 60px; font-size: 1.2rem; flex: none;">메인 화면으로</button>
+            </div>
+            <div style="position: absolute; top: 15px; right: 15px; display: flex; gap: 10px; pointer-events: none;">
+                <div class="stat-box">⚔️ 공격 Lv.<span id="count-atk">0</span></div>
+                <div class="stat-box">⚡ 공속 Lv.<span id="count-spd">0</span></div>
+            </div>
+            <div style="position: absolute; top: 15px; left: 15px; pointer-events: none;">
+                <div class="stat-box">WAVE <span id="w-val">1</span></div>
+                <div style="width: 200px; height: 12px; background: #333; border: 1px solid #fff; border-radius: 6px; overflow:hidden; margin-top:5px;">
+                    <div id="hp-fill" style="width: 100%; height: 100%; background: #4ecca3;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+<script>
+    const cvs = document.getElementById('canvas');
+    const ctx = cvs.getContext('2d');
+    const pAsset = document.getElementById('player-asset');
+    const pShadow = document.getElementById('player-shadow');
+    const enemyContainer = document.getElementById('enemy-container');
+    const effectContainer = document.getElementById('effect-container');
+    const itemContainer = document.getElementById('item-container');
+    cvs.width = 1000; cvs.height = 650;
+
+    const bgmLobby = new Audio('assets/bgm_lobby.weba');
+    const bgmGame = new Audio('assets/bgm_game.weba');
+    const bgmOver = new Audio('assets/bgm_over.weba');
+    [bgmLobby, bgmGame].forEach(a => { a.loop = true; a.volume = 0.3; });
+
+    const sfx = {
+        fire: new Audio('assets/sfx_fire.mp3'), dead: new Audio('assets/sfx_dead.mp3'),
+        cardOpen: new Audio('assets/sfx_card_open.mp3'), cardSelect: new Audio('assets/sfx_card_select.mp3'),
+        upgrade: new Audio('assets/sfx_upgrade.mp3'), repair: new Audio('assets/sfx_repair.mp3'),
+        evoLumi: new Audio('assets/sfx_evo_lumi.mp3'), evoSamchil: new Audio('assets/sfx_evo_samchil.mp3'), evoPopo: new Audio('assets/sfx_evo_popo.mp3')
+    };
+    Object.values(sfx).forEach(audio => { audio.volume = 0.25; }); 
+    sfx.fire.volume = 0.12; ['evoLumi', 'evoSamchil', 'evoPopo'].forEach(k => sfx[k].volume = 0.45);
+
+    function startLobbyMusic() { if (!gameRunning && bgmLobby.paused) bgmLobby.play().catch(e => {}); }
+
+    const imgAssets = {};
+    const imgList = {
+        hero1: 'assets/hero1.gif', hero2: 'assets/hero2.gif', hero3: 'assets/hero3.gif',
+        enRed: 'assets/enemy_red.gif', enYellow: 'assets/enemy_yellow.gif', enBlue: 'assets/enemy_blue.gif',
+        bulBasic: 'assets/bullet_basic.png', bulHeavy: 'assets/bullet_heavy.png', bulMulti: 'assets/bullet_multi.png', bulRicochet: 'assets/bullet_ricochet.png',
+        armor: 'assets/armor.png', multi: 'assets/multi_icon.png', richo: 'assets/ricochet_icon.png', atk: 'assets/atk_icon.png',
+        iconAtk: 'assets/feedback_atk.png', iconSpd: 'assets/feedback_spd.png', iconRep: 'assets/feedback_repair.png'
+    };
+    for (let key in imgList) { imgAssets[key] = new Image(); imgAssets[key].src = imgList[key]; }
+
+    let playerName = "", ether = 100, wave = 1, frame = 0, isPaused = false, gameRunning = false;
+    let upCosts = { atk: 30, spd: 50, hp: 5 };
+    let upCounts = { atk: 0, spd: 0 };
+    let potions = [];
+
+    const player = {
+        x: 500, y: 325, hp: 100, maxHp: 100, baseAtk: 15, addedAtk: 0, pDmgMod: 1.0,
+        baseSpd: 60, addedSpd: 0, bullets: [], multiShot: 1, ricochet: 0, armorPen: 1, shieldPen: 1,
+        pImgKey: 'hero', bulletType: 'bulBasic', isEvolved: false, splash: false, heroType: 'none'
+    };
+    let enemies = [];
+
+    function requestStart() {
+        playerName = document.getElementById('pName').value.trim() || "Guardian";
+        bgmLobby.pause(); bgmGame.play();
+        document.getElementById('menu-screen').style.display = 'none';
+        document.getElementById('game-ui').style.display = 'flex';
+        pAsset.style.display = 'block'; pShadow.style.display = 'block';
+        gameRunning = true; gameLoop();
+    }
+
+    function gameLoop() { if(gameRunning) { if(!isPaused) update(); draw(); requestAnimationFrame(gameLoop); } }
+
+    function createFeedbackIcon(type) {
+        const icon = document.createElement('img');
+        icon.className = 'feedback-icon';
+        icon.src = `assets/feedback_${type === 'hp' ? 'repair' : type}.png`;
+        icon.style.left = player.x + "px"; icon.style.top = (player.y - 70) + "px";
+        effectContainer.appendChild(icon);
+        setTimeout(() => icon.remove(), 1000);
+    }
+
+    function spawnHealOrb(x, y) {
+        if (Math.random() < 0.1) { 
+            const potion = document.createElement('img');
+            potion.className = 'heal-potion';
+            potion.src = 'assets/potion.gif';
+            potion.style.left = x + "px"; potion.style.top = y + "px";
+            const potionObj = { x, y, dom: potion };
+            potions.push(potionObj);
+            potion.onclick = (e) => { e.stopPropagation(); if(isPaused) return; collectPotion(potionObj); };
+            itemContainer.appendChild(potion);
+            setTimeout(() => { if(potion.parentNode) { potion.remove(); potions = potions.filter(p => p !== potionObj); } }, 8000);
+        }
+    }
+
+    function collectPotion(pObj) {
+        player.hp = Math.min(player.maxHp, player.hp + 10);
+        sfx.repair.currentTime = 0; sfx.repair.play();
+        createFeedbackIcon('hp');
+        pObj.dom.remove();
+        potions = potions.filter(p => p !== pObj);
+    }
+
+    function update() {
+        frame++;
+        if (player.multiShot > 1 && player.ricochet > 0) player.bulletType = 'bulHeavy';
+        else if (player.multiShot > 1) player.bulletType = 'bulMulti';
+        else if (player.ricochet > 0) player.bulletType = 'bulRicochet';
+        else player.bulletType = 'bulBasic';
+
+        let spawnRate = Math.max(20, 90 - wave * 5); 
+        if(frame % spawnRate === 0) {
+            const side = Math.floor(Math.random()*4);
+            let ex, ey;
+            if(side===0){ ex=Math.random()*1000; ey=-50; }
+            else if(side===1){ ex=1050; ey=Math.random()*650; }
+            else if(side===2){ ex=Math.random()*1000; ey=700; }
+            else { ex=-50; ey=Math.random()*650; }
+            let roll = Math.random();
+            let type = "NORMAL", imgPath = 'assets/enemy_red.gif', hpM = 1, spdM = 0.7, sizeM = 0.6;
+            let speedFactor = wave <= 6 ? 0.5 : (wave < 10 ? 0.5 + (wave-6)*0.125 : Math.pow(1.02, wave-10));
+            if(wave >= 3) {
+                if(roll > 0.7) { type = "ARMOR"; hpM = 5; spdM = 0.5; imgPath = 'assets/enemy_yellow.gif'; sizeM = 1.5; } 
+                else if(roll > 0.4) { type = "SHIELD"; hpM = 2; spdM = 0.4; imgPath = 'assets/enemy_blue.gif'; sizeM = 2.0; }
+            }
+            const imgEl = document.createElement('img');
+            imgEl.className = 'asset-img enemy-asset';
+            imgEl.style.width = (60 * sizeM) + "px"; imgEl.style.height = (60 * sizeM) + "px";
+            imgEl.src = imgPath; enemyContainer.appendChild(imgEl);
+            let enemyDef = wave <= 10 ? 0 : (wave - 10) * 0.8;
+            enemies.push({ x:ex, y:ey, type, hp:(35+wave*15)*hpM, maxHp:(35+wave*15)*hpM, speed:(1.0+Math.random()*0.5)*spdM*speedFactor, dom: imgEl, size: sizeM, def: enemyDef });
+        }
+
+        for(let i = enemies.length-1; i>=0; i--) {
+            let en = enemies[i];
+            let ang = Math.atan2(player.y - en.y, player.x - en.x);
+            en.x += Math.cos(ang) * en.speed; en.y += Math.sin(ang) * en.speed;
+            en.dom.style.left = en.x + "px"; en.dom.style.top = en.y + "px";
+            if(Math.hypot(player.x - en.x, player.y - en.y) < 45 * en.size) {
+                player.hp -= 15; ether += (12 + wave) / 5; 
+                en.dom.remove(); enemies.splice(i, 1);
+                if(player.hp <= 0) handleGameOver(); 
+            }
+        }
+
+        let currentSpd = Math.max(8, player.baseSpd - player.addedSpd);
+        if(frame % Math.floor(currentSpd) === 0 && enemies.length > 0) {
+            let target = enemies[0]; const ang = Math.atan2(target.y-player.y, target.x-player.x);
+            sfx.fire.currentTime = 0; sfx.fire.play();
+            for(let i=0; i<player.multiShot; i++) {
+                let spread = 0.15; let angleOffset = i === 0 ? 0 : (Math.ceil(i/2) * spread) * (i % 2 === 0 ? 1 : -1);
+                player.bullets.push({ x: player.x, y: player.y, vx: Math.cos(ang+angleOffset)*13, vy: Math.sin(ang+angleOffset)*13, dmg: (player.baseAtk + player.addedAtk) * player.pDmgMod, richo: player.ricochet, img: imgAssets[player.bulletType], lastHit: null });
+            }
+        }
+
+        for(let bi = player.bullets.length-1; bi>=0; bi--) {
+            let b = player.bullets[bi]; b.x += b.vx; b.y += b.vy;
+
+            if(player.heroType === 'samchil') {
+                for(let pi = potions.length-1; pi >= 0; pi--) {
+                    let p = potions[pi];
+                    if(Math.hypot(b.x - p.x, b.y - p.y) < 40) collectPotion(p);
+                }
+            }
+
+            let hit = false;
+            for(let ei = enemies.length-1; ei>=0; ei--) {
+                let en = enemies[ei]; if(b.lastHit === en) continue;
+                if(Math.hypot(b.x-en.x, b.y-en.y) < 30 * en.size) {
+                    let d = Math.max(5, (b.dmg * (en.type === "ARMOR"?player.armorPen:(en.type === "SHIELD"?player.shieldPen:1))) - en.def);
+                    en.hp -= d; hit = true; b.lastHit = en;
+                    
+                    if(player.splash) {
+                        const explosion = document.createElement('img');
+                        explosion.src = `assets/explosion.gif?t=${Date.now()}`;
+                        explosion.className = 'asset-img explosion-effect'; explosion.style.left = en.x + "px"; explosion.style.top = en.y + "px";
+                        effectContainer.appendChild(explosion); setTimeout(() => explosion.remove(), 800);
+                        enemies.forEach(sub => { if(sub !== en && Math.hypot(en.x-sub.x, en.y-sub.y) < 100) sub.hp -= d; });
+                    }
+
+                    if(en.hp <= 0) {
+                        sfx.dead.currentTime = 0; sfx.dead.play(); spawnHealOrb(en.x, en.y); 
+                        const dead = document.createElement('img');
+                        dead.src = `assets/enemy_dead.gif?t=${Date.now()}`;
+                        dead.className = 'asset-img death-effect'; dead.style.left = en.x + "px"; dead.style.top = en.y + "px";
+                        effectContainer.appendChild(dead); setTimeout(() => dead.remove(), 800);
+                        en.dom.remove(); enemies.splice(ei, 1); ether += (12 + wave);
+                    }
+                    break;
+                }
+            }
+            if(hit) {
+                if(b.richo > 0) {
+                    b.richo--; b.dmg *= 0.8;
+                    let nextTarget = null; let minDist = Infinity;
+                    enemies.forEach(en => { if(en === b.lastHit) return; let dist = Math.hypot(b.x-en.x, b.y-en.y); if(dist < minDist && dist < 400) { minDist = dist; nextTarget = en; } });
+                    if(nextTarget) { let ang = Math.atan2(nextTarget.y-b.y, nextTarget.x-b.x); b.vx = Math.cos(ang)*13; b.vy = Math.sin(ang)*13; } else player.bullets.splice(bi, 1);
+                } else player.bullets.splice(bi, 1);
+            } else if(b.x<0||b.x>1000||b.y<0||b.y>650) player.bullets.splice(bi, 1);
+        }
+
+        if(frame % 1500 === 0) openCard(); 
+        pAsset.style.left = player.x + "px"; pAsset.style.top = player.y + "px";
+        pShadow.style.left = player.x + "px"; pShadow.style.top = player.y + "px";
+        document.getElementById('e-val').innerText = Math.floor(ether);
+        document.getElementById('hp-fill').style.width = (player.hp/player.maxHp*100) + "%";
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, 1000, 650);
+        enemies.forEach(en => {
+            let barY = en.y - (35 * en.size); if(en.type === "SHIELD") barY -= 10;
+            ctx.fillStyle = "#222"; ctx.fillRect(en.x-20, barY, 40, 4);
+            ctx.fillStyle = en.type === "ARMOR"?"#ffd700":(en.type === "SHIELD"?"#00d4ff":"#f00");
+            let hpWidth = Math.min(1, en.hp / en.maxHp) * 40;
+            ctx.fillRect(en.x-20, barY, hpWidth, 4);
+        });
+        player.bullets.forEach(b => {
+            if(b.img && b.img.complete) ctx.drawImage(b.img, b.x - 12, b.y - 12, 24, 24);
+            else { ctx.fillStyle = "#4ecca3"; ctx.beginPath(); ctx.arc(b.x, b.y, 6, 0, Math.PI * 2); ctx.fill(); }
+        });
+    }
+
+    function handleGameOver() { gameRunning = false; bgmGame.pause(); bgmOver.play(); document.getElementById('final-name').innerText = playerName; document.getElementById('final-wave').innerText = wave; document.getElementById('game-over-screen').style.display = 'flex'; }
+
+    function doUpgrade(type) {
+        if(type==='atk' && ether>=upCosts.atk) { ether-=upCosts.atk; player.addedAtk+=5; upCounts.atk++; upCosts.atk=Math.floor(upCosts.atk*1.5); sfx.upgrade.play(); createFeedbackIcon('atk'); }
+        else if(type==='spd' && ether>=upCosts.spd) { ether-=upCosts.spd; player.addedSpd+=1.5; upCounts.spd++; upCosts.spd=Math.floor(upCosts.spd*1.7); sfx.upgrade.play(); createFeedbackIcon('spd'); }
+        else if(type==='hp' && ether>=upCosts.hp) { ether-=upCosts.hp; player.hp=Math.min(player.maxHp, player.hp+30); upCosts.hp=Math.floor(upCosts.hp*1.3); sfx.repair.play(); createFeedbackIcon('hp'); }
+        document.getElementById('c-atk').innerText = upCosts.atk; document.getElementById('c-spd').innerText = upCosts.spd; document.getElementById('c-hp').innerText = upCosts.hp;
+        document.getElementById('count-atk').innerText = upCounts.atk; document.getElementById('count-spd').innerText = upCounts.spd;
+    }
+
+    function openCard() {
+        isPaused = true; sfx.cardOpen.play();
+        const modal = document.getElementById('card-modal'); modal.style.display = 'flex';
+        modal.innerHTML = `<h2 style="color:#4ecca3; margin:0; text-shadow: 0 0 10px rgba(78,204,163,0.5);">차원 강화 선택</h2><div class="card-row" id="card-row"></div>`;
+        const cardRow = document.getElementById('card-row');
+        
+        let normalPool = [
+            { t: "목신 파괴자", d: "목신 대미지 4배 증가", i: 'enYellow', f: () => player.armorPen = 4 },
+            { t: "유령 사냥꾼", d: "유령 대미지 4배 증가", i: 'enBlue', f: () => player.shieldPen = 4 },
+            { t: "강화 외장", i: 'armor', d: "최대 HP 50 증가 및 전 회복", f: () => { player.maxHp += 50; player.hp = player.maxHp; } },
+            { t: "에테르 폭주", d: "기본 공격력 +30 증가", i: 'atk', f: () => player.addedAtk += 30 },
+            { t: "다중 발사", d: player.multiShot === 1 ? "발사 수 +1\\n(공격력 -30% 패널티)" : "발사 수 +1", i: 'multi', c: 'multi', f: () => { player.multiShot++; if(player.multiShot==2) player.pDmgMod *= 0.7; } },
+            { t: "도탄 시스템", d: player.ricochet === 0 ? "도탄 +1\\n(튕길 때마다 대미지 -20%)" : "도탄 +1", i: 'richo', c: 'richo', f: () => { player.ricochet += 1; if(player.ricochet==1) player.pDmgMod *= 0.7; } }
+        ];
+
+        if(player.heroType === 'lumi') normalPool = normalPool.filter(c => c.i !== 'multi');
+
+        const hiddenPool = [
+            { t: "루미 영입", d: "연사력 특화 영웅.\\n(다중 발사 사용 불가)", i: 'hero1', f: () => { player.baseSpd=20; pAsset.src='assets/hero1.gif'; player.isEvolved=true; player.heroType='lumi'; player.multiShot=1; player.pDmgMod=1.0; sfx.evoLumi.play(); } },
+            { t: "삼칠이 영입", d: "저격 특화 영웅.\\n(포션 자동 저격 수집)", i: 'hero2', f: () => { player.baseAtk=150; player.baseSpd=85; pAsset.src='assets/hero2.gif'; player.isEvolved=true; player.heroType='samchil'; sfx.evoSamchil.play(); } },
+            { t: "포포 영입", d: "범위 공격 특화 영웅.", i: 'hero3', f: () => { player.splash=true; pAsset.src='assets/hero3.gif'; player.isEvolved=true; player.heroType='popo'; sfx.evoPopo.play(); } }
+        ];
+
+        let finalSelection = [];
+        // [v2.12.9] 히든 영웅 확률 15%로 원상복구
+        if(!player.isEvolved && Math.random() < 0.15) {
+            const selectedHero = { ...hiddenPool[Math.floor(Math.random() * hiddenPool.length)] };
+            selectedHero.c = 'hidden-hero';
+            finalSelection.push(selectedHero);
+        }
+
+        const armorCard = normalPool.find(c => c.i === 'armor');
+        if (!finalSelection.find(f => f.i === 'armor')) finalSelection.push(armorCard);
+
+        let remainingNormal = normalPool.filter(c => !finalSelection.find(f => f.i === c.i)).sort(() => 0.5 - Math.random());
+        while (finalSelection.length < 4) {
+            finalSelection.push(remainingNormal.pop());
+        }
+
+        finalSelection.sort(() => 0.5 - Math.random()).forEach(c => {
+            const d = document.createElement('div'); d.className = 'card ' + (c.c || '');
+            let imgS = (c.i.startsWith('en')) ? 'assets/enemy_'+c.i.slice(2).toLowerCase()+'.gif' : imgAssets[c.i].src;
+            d.innerHTML = `<img src="${imgS}"><h3>${c.t}</h3><p>${c.d.replace('\\n', '<br>')}</p>`;
+            d.onclick = () => { if(c.c !== 'hidden-hero') sfx.cardSelect.play(); c.f(); modal.style.display='none'; isPaused=false; wave++; document.getElementById('w-val').innerText = wave; };
+            cardRow.appendChild(d);
+        });
+    }
+</script>
+</body>
+</html>
